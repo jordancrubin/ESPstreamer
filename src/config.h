@@ -5,7 +5,7 @@ ESP32 Wi-Fi internet radio streamer -> Classic Bluetooth A2DP Source.
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION         "1.0.1"
+#define FW_VERSION         "1.0.2"
 
 // Default GitHub repository ("owner/repo") for online OTA release checks.
 // Can also be changed and saved to NVS from the web dashboard.
@@ -45,7 +45,7 @@ ESP32 Wi-Fi internet radio streamer -> Classic Bluetooth A2DP Source.
 // surplus DRAM to MP3 (~16-18 KB = >1.0 full second of compressed radio!).
 // ---------------------------------------------------------------------------
 #define MP3_RING_SIZE      (48 * 1024)  // grabs remaining pure IRAM + surplus DRAM
-#define PCM_RING_SIZE      (8 * 1024)   // 8 KB (~46 ms at 44.1 kHz stereo) in pure IRAM
+#define PCM_RING_SIZE      (10 * 1024)  // 10 KB (~58 ms at 44.1 kHz stereo) in pure IRAM
 #define MP3_PREBUF_BYTES   (6 * 1024)   // pre-buffer up to ~500 ms (clamped to <= half cap)
 #define A2DP_SAMPLE_RATE   44100        // ESP-IDF Bluedroid A2DP Source rate
 

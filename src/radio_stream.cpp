@@ -795,11 +795,9 @@ void RadioStream::streamTask() {
         }
       }
 
-      // 3) Decode one full frame (MP3 or AAC) whenever PCM ring has room for an
-      //    entire resampled frame (~4,236 B for MP3, ~3,764 B for AAC) so
-      //    resampleAndPush() never blocks mid-frame!
-      size_t pcmNeed = (activeCodec == CodecKind::AAC) ? 3840 : 4352;
-      if (pcmRing_ && pcmRing_->capacity() < 6144) pcmNeed = 512;
+      // 3) Keep PCM ring topped up to ~80-100% (start decoding whenever >= 2 KB
+      //    is free so Bluedroid's ~4 KB bursts always have >= 4-6 KB cushion).
+      size_t pcmNeed = (pcmRing_ && pcmRing_->capacity() >= 6144) ? 2048 : 512;
       if (pcmRing_ && pcmRing_->freeSpace() >= pcmNeed) {
         if (readPtr > inBuf && bytesLeft > 0) {
           memmove(inBuf, readPtr, (size_t)bytesLeft);
