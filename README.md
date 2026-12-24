@@ -1,6 +1,6 @@
-<!-- Drop your logo at docs/logo.png and uncomment the line below:
-<p align="center"><img src="docs/logo.png" alt="ESPstreamer" width="320"></p>
--->
+<p align="center">
+  <img src="docs/logo.png" alt="ESPstreamer" width="380">
+</p>
 
 # ESPstreamer
 

@@ -4,6 +4,7 @@ Web dashboard and JSON control API (built-in ESP32 WebServer).
 */
 #include "web_ui.h"
 #include "web_index_gz.h"
+#include "web_logo_webp.h"
 #include "config.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -503,6 +504,24 @@ void WebUi::attach(WebServer& server, WifiSetup& wifi, BtAudio& bt,
   loadOtaPrefs();
 
   server.on("/", HTTP_GET, [this]() { handleIndex(); });
+  server.on("/logo.webp", HTTP_GET, [this]() {
+    const size_t total = sizeof(LOGO_WEBP);
+    server_->sendHeader("Cache-Control", "public, max-age=86400");
+    server_->setContentLength(total);
+    server_->send(200, "image/webp", "");
+    WiFiClient client = server_->client();
+    size_t off = 0;
+    uint32_t lastProgress = millis();
+    while (off < total && client.connected()) {
+      size_t chunk = (total - off) > 512 ? 512 : (total - off);
+      size_t w = client.write(LOGO_WEBP + off, chunk);
+      if (w > 0) { off += w; lastProgress = millis(); }
+      else {
+        if (millis() - lastProgress > 4000) break;
+        delay(5);
+      }
+    }
+  });
   server.on("/api/v1/status", HTTP_GET, [this]() { handleStatus(); });
 
   server.on("/api/v1/stream/url", HTTP_POST, [this]() {
