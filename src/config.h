@@ -5,10 +5,9 @@ ESP32 Wi-Fi internet radio streamer -> Classic Bluetooth A2DP Source.
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION         "1.0.3"
+#define FW_VERSION         "1.0.4"
 
-// Default GitHub repository ("owner/repo") for online OTA release checks.
-// Can also be changed and saved to NVS from the web dashboard.
+// Hardcoded GitHub repository ("owner/repo") for online OTA release checks.
 #define GITHUB_REPO        "jordancrubin/ESPstreamer"
 
 // ---------------------------------------------------------------------------

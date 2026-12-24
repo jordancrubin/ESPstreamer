@@ -23,8 +23,6 @@ private:
   void handleOtaDone();
   void handleOtaUrl();
   void handleOtaStatus();
-  void handleOtaRepo();
-  void loadOtaPrefs();
   static void otaUrlTaskTrampoline(void* arg);
   void runOtaUrlTask();
 
@@ -41,7 +39,6 @@ private:
   volatile size_t otaTotal_     = 0;
   char            otaState_[24] = "idle";
   char            otaErr_[112]  = {0};
-  char            otaRepo_[96]  = {0};
   char            otaUrl_[512]  = {0};
   TaskHandle_t    otaTask_      = nullptr;
 };

@@ -22,7 +22,7 @@ Wi-Fi internet radio streamer for **ESP32** that decodes live **MP3** and **AAC-
   - Live codec/bitrate, stream & PCM buffer meters, free heap & underrun counters, volume slider, pause/resume, stream rate selector, and Bluetooth device manager.
 - **Web OTA Updates (GitHub Releases + Manual `.bin`):**
   - Dual-OTA 4 MB partition layout (`ota_0` + `ota_1`, 1.94 MB per slot).
-  - **GitHub Releases:** Pre-configured for `jordancrubin/ESPstreamer` (editable in the dashboard's **Firmware Update (OTA)** card or `GITHUB_REPO` in [src/config.h](src/config.h)). Click **Check for Latest Release**, then **Update from GitHub** for one-click HTTPS flashing. Pushing a `v*` git tag automatically builds and attaches `ESPstreamer-vX.Y.Z.bin` via [.github/workflows/release.yml](.github/workflows/release.yml).
+  - **GitHub Releases:** Click **Check for Latest Release** in the dashboard's **Firmware Update (OTA)** card, then **Update from GitHub** for one-click HTTPS flashing from `jordancrubin/ESPstreamer` (configurable via `GITHUB_REPO` in [src/config.h](src/config.h)). Pushing a `v*` git tag automatically builds and attaches `ESPstreamer-vX.Y.Z.bin` via [.github/workflows/release.yml](.github/workflows/release.yml).
   - **Manual file upload:** Upload `.pio/build/esp32dev/firmware.bin` directly from the dashboard or via `curl`:
     ```bash
     curl -F "file=@.pio/build/esp32dev/firmware.bin" http://espstreamer.local/api/v1/ota

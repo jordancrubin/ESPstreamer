@@ -10,7 +10,6 @@ Web dashboard and JSON control API (built-in ESP32 WebServer).
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ESPmDNS.h>
-#include <Preferences.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_coexist.h>
@@ -63,7 +62,7 @@ void WebUi::handleStatus() {
     char buf[1088];
     char ssidE[40], ipE[18], apIpE[18];
     char pName[36], pMac[18], sName[36], sMac[18], pNameE[48], sNameE[48];
-    char urlE[160], effE[160], staE[48], stTxtE[48], repoE[112];
+    char urlE[160], effE[160], staE[48], stTxtE[48];
     RadioStreamStatus st;
   };
   StatusScratch* sc = new (std::nothrow) StatusScratch();
@@ -87,7 +86,6 @@ void WebUi::handleStatus() {
   jsonEscapeInto(sc->effE, sizeof(sc->effE), sc->st.effectiveUrl);
   jsonEscapeInto(sc->staE, sizeof(sc->staE), sc->st.stationName);
   jsonEscapeInto(sc->stTxtE, sizeof(sc->stTxtE), sc->st.stateText);
-  jsonEscapeInto(sc->repoE, sizeof(sc->repoE), otaRepo_);
 
   const esp_partition_t* runningPart = esp_ota_get_running_partition();
   const char* partLabel = runningPart ? runningPart->label : "unknown";
@@ -106,7 +104,7 @@ void WebUi::handleStatus() {
       "\"mp3_buf\":%u,\"mp3_cap\":%u,\"pcm_buf\":%u,\"pcm_cap\":%u,"
       "\"frames_decoded\":%u,\"reconnects\":%u,\"url\":\"%s\",\"effective_url\":\"%s\","
       "\"station\":\"%s\",\"state_text\":\"%s\"}}",
-      FW_VERSION, partLabel, sc->repoE, (unsigned long)(millis() / 1000), (unsigned)ESP.getFreeHeap(),
+      FW_VERSION, partLabel, GITHUB_REPO, (unsigned long)(millis() / 1000), (unsigned)ESP.getFreeHeap(),
       wConn ? "true" : "false", sc->ssidE, sc->ipE, wConn ? (int)WiFi.RSSI() : 0,
       wifi_->isApActive() ? "true" : "false", AP_FALLBACK_SSID, sc->apIpE,
       BT_DEVICE_NAME, bt_->isStarted() ? "true" : "false", bt_->stateText(),
@@ -230,45 +228,6 @@ void WebUi::handleOtaDone() {
     snprintf(resp, sizeof(resp), "{\"ok\":false,\"error\":\"%s\"}", errEsc);
     server_->send(400, "application/json", resp);
   }
-}
-
-void WebUi::loadOtaPrefs() {
-  Preferences prefs;
-  String saved = GITHUB_REPO;
-  if (prefs.begin("ota", true)) {
-    saved = prefs.getString("repo", GITHUB_REPO);
-    prefs.end();
-  }
-  strncpy(otaRepo_, saved.c_str(), sizeof(otaRepo_) - 1);
-  otaRepo_[sizeof(otaRepo_) - 1] = 0;
-}
-
-void WebUi::handleOtaRepo() {
-  DynamicJsonDocument doc(256);
-  if (deserializeJson(doc, server_->arg("plain"))) {
-    server_->send(400, "application/json", "{\"ok\":false,\"error\":\"bad JSON\"}");
-    return;
-  }
-  String r = doc["repo"] | "";
-  r.trim();
-  // Strip leading https://github.com/ if user pasted a full repo URL
-  if (r.startsWith("https://github.com/")) r = r.substring(19);
-  else if (r.startsWith("http://github.com/")) r = r.substring(18);
-  while (r.endsWith("/")) r.remove(r.length() - 1);
-  if (r.endsWith(".git")) r.remove(r.length() - 4);
-  if (r.length() >= sizeof(otaRepo_)) {
-    server_->send(400, "application/json", "{\"ok\":false,\"error\":\"repo too long\"}");
-    return;
-  }
-  strncpy(otaRepo_, r.c_str(), sizeof(otaRepo_) - 1);
-  otaRepo_[sizeof(otaRepo_) - 1] = 0;
-  Preferences prefs;
-  if (prefs.begin("ota", false)) {
-    prefs.putString("repo", otaRepo_);
-    prefs.end();
-  }
-  Serial.printf("[ota] GitHub repo saved: \"%s\"\n", otaRepo_);
-  server_->send(200, "application/json", "{\"ok\":true}");
 }
 
 void WebUi::handleOtaStatus() {
@@ -501,8 +460,6 @@ void WebUi::attach(WebServer& server, WifiSetup& wifi, BtAudio& bt,
   radio_    = &radio;
   rebootFn_ = rebootFn;
 
-  loadOtaPrefs();
-
   server.on("/", HTTP_GET, [this]() { handleIndex(); });
   server.on("/logo.webp", HTTP_GET, [this]() {
     const size_t total = sizeof(LOGO_WEBP);
@@ -608,7 +565,6 @@ void WebUi::attach(WebServer& server, WifiSetup& wifi, BtAudio& bt,
             [this]() { handleOtaUpload(); });
   server.on("/api/v1/ota/url", HTTP_POST, [this]() { handleOtaUrl(); });
   server.on("/api/v1/ota/status", HTTP_GET, [this]() { handleOtaStatus(); });
-  server.on("/api/v1/ota/repo", HTTP_POST, [this]() { handleOtaRepo(); });
 
   Serial.println("[web] dashboard + API + OTA (/api/v1/ota, /api/v1/ota/url) attached");
 }
