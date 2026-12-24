@@ -514,9 +514,9 @@ void RadioStream::streamTask() {
 
     // Allocate stream ring buffer AFTER decoder: grabs 2 KB pages from unused
     // pure 32-bit IRAM first (keeping 1 KB pure IRAM free), then safely spills
-    // into surplus 8-bit DRAM while preserving a rock-solid 22 KB DMA DRAM floor.
+    // into surplus 8-bit DRAM while preserving an 18 KB DMA DRAM floor.
     if (!mp3Ring_.init(MP3_RING_SIZE, /*preferIram=*/true, /*minIramReserve=*/1024,
-                       /*allowDramSpill=*/true, /*minDramReserve=*/22528)) {
+                       /*allowDramSpill=*/true, /*minDramReserve=*/18432)) {
       Serial.printf("[radio] FAILED to allocate stream ring buffer (freeHeap=%u)\n",
                     (unsigned)ESP.getFreeHeap());
       releaseCodecAndRing();
@@ -527,7 +527,9 @@ void RadioStream::streamTask() {
     prebufTarget = MP3_PREBUF_BYTES;
     size_t halfCap = mp3Ring_.capacity() / 2;
     if (prebufTarget > halfCap) prebufTarget = halfCap;
-    if (prebufTarget < 2048) prebufTarget = 2048;
+    if (prebufTarget < 1024) prebufTarget = 1024;
+    size_t maxPrebuf = (mp3Ring_.capacity() * 3) / 4;
+    if (prebufTarget > maxPrebuf) prebufTarget = maxPrebuf;
 
     Serial.printf("[radio] %s decoder ready + ring=%u B (iram=%u B, dram=%u B, prebuf=%u B, freeDma=%u, freeHeap=%u)\n",
                   (want == CodecKind::AAC) ? "AAC" : "MP3",
@@ -796,7 +798,8 @@ void RadioStream::streamTask() {
       // 3) Decode one full frame (MP3 or AAC) whenever PCM ring has room for an
       //    entire resampled frame (~4,236 B for MP3, ~3,764 B for AAC) so
       //    resampleAndPush() never blocks mid-frame!
-      size_t pcmNeed = (pcmRing_ && pcmRing_->capacity() >= 6144) ? 4352 : 512;
+      size_t pcmNeed = (activeCodec == CodecKind::AAC) ? 3840 : 4352;
+      if (pcmRing_ && pcmRing_->capacity() < 6144) pcmNeed = 512;
       if (pcmRing_ && pcmRing_->freeSpace() >= pcmNeed) {
         if (readPtr > inBuf && bytesLeft > 0) {
           memmove(inBuf, readPtr, (size_t)bytesLeft);

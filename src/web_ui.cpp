@@ -56,35 +56,43 @@ static void jsonEscapeInto(char* dst, size_t dstSz, const char* src) {
 }
 
 void WebUi::handleStatus() {
-  // Static buffers keep ~2.2 KB off loopTask's 5 KB stack (single-threaded WebServer).
-  static char buf[1088];
-  static char ssidE[40], ipE[18], apIpE[18];
-  static char pName[36], pMac[18], sName[36], sMac[18], pNameE[48], sNameE[48];
-  static char urlE[160], effE[160], staE[48], stTxtE[48], repoE[112];
-  static RadioStreamStatus st;
+  // Transient heap scratch avoids both 2.6 KB loopTask stack usage AND 2.6 KB
+  // permanent .bss DRAM consumption while streaming!
+  struct StatusScratch {
+    char buf[1088];
+    char ssidE[40], ipE[18], apIpE[18];
+    char pName[36], pMac[18], sName[36], sMac[18], pNameE[48], sNameE[48];
+    char urlE[160], effE[160], staE[48], stTxtE[48], repoE[112];
+    RadioStreamStatus st;
+  };
+  StatusScratch* sc = new (std::nothrow) StatusScratch();
+  if (!sc) {
+    server_->send(503, "application/json", "{\"error\":\"low memory\"}");
+    return;
+  }
+
   bool wConn = (WiFi.status() == WL_CONNECTED);
+  jsonEscapeInto(sc->ssidE, sizeof(sc->ssidE), wConn ? WiFi.SSID().c_str() : "");
+  jsonEscapeInto(sc->ipE, sizeof(sc->ipE), wConn ? WiFi.localIP().toString().c_str() : "");
+  jsonEscapeInto(sc->apIpE, sizeof(sc->apIpE), WiFi.softAPIP().toString().c_str());
 
-  jsonEscapeInto(ssidE, sizeof(ssidE), wConn ? WiFi.SSID().c_str() : "");
-  jsonEscapeInto(ipE, sizeof(ipE), wConn ? WiFi.localIP().toString().c_str() : "");
-  jsonEscapeInto(apIpE, sizeof(apIpE), WiFi.softAPIP().toString().c_str());
+  bt_->getPeerInfo(sc->pName, sizeof(sc->pName), sc->pMac, sizeof(sc->pMac));
+  bt_->getSavedPeerInfo(sc->sName, sizeof(sc->sName), sc->sMac, sizeof(sc->sMac));
+  jsonEscapeInto(sc->pNameE, sizeof(sc->pNameE), sc->pName);
+  jsonEscapeInto(sc->sNameE, sizeof(sc->sNameE), sc->sName);
 
-  bt_->getPeerInfo(pName, sizeof(pName), pMac, sizeof(pMac));
-  bt_->getSavedPeerInfo(sName, sizeof(sName), sMac, sizeof(sMac));
-  jsonEscapeInto(pNameE, sizeof(pNameE), pName);
-  jsonEscapeInto(sNameE, sizeof(sNameE), sName);
-
-  st = radio_->getStatus();
-  jsonEscapeInto(urlE, sizeof(urlE), st.streamUrl);
-  jsonEscapeInto(effE, sizeof(effE), st.effectiveUrl);
-  jsonEscapeInto(staE, sizeof(staE), st.stationName);
-  jsonEscapeInto(stTxtE, sizeof(stTxtE), st.stateText);
-  jsonEscapeInto(repoE, sizeof(repoE), otaRepo_);
+  sc->st = radio_->getStatus();
+  jsonEscapeInto(sc->urlE, sizeof(sc->urlE), sc->st.streamUrl);
+  jsonEscapeInto(sc->effE, sizeof(sc->effE), sc->st.effectiveUrl);
+  jsonEscapeInto(sc->staE, sizeof(sc->staE), sc->st.stationName);
+  jsonEscapeInto(sc->stTxtE, sizeof(sc->stTxtE), sc->st.stateText);
+  jsonEscapeInto(sc->repoE, sizeof(sc->repoE), otaRepo_);
 
   const esp_partition_t* runningPart = esp_ota_get_running_partition();
   const char* partLabel = runningPart ? runningPart->label : "unknown";
 
   int n = snprintf(
-      buf, sizeof(buf),
+      sc->buf, sizeof(sc->buf),
       "{\"fw\":\"%s\",\"partition\":\"%s\",\"ota_repo\":\"%s\",\"uptime_s\":%lu,\"free_heap\":%u,"
       "\"wifi\":{\"connected\":%s,\"ssid\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,"
       "\"ap_active\":%s,\"ap_ssid\":\"%s\",\"ap_ip\":\"%s\"},"
@@ -97,26 +105,28 @@ void WebUi::handleStatus() {
       "\"mp3_buf\":%u,\"mp3_cap\":%u,\"pcm_buf\":%u,\"pcm_cap\":%u,"
       "\"frames_decoded\":%u,\"reconnects\":%u,\"url\":\"%s\",\"effective_url\":\"%s\","
       "\"station\":\"%s\",\"state_text\":\"%s\"}}",
-      FW_VERSION, partLabel, repoE, (unsigned long)(millis() / 1000), (unsigned)ESP.getFreeHeap(),
-      wConn ? "true" : "false", ssidE, ipE, wConn ? (int)WiFi.RSSI() : 0,
-      wifi_->isApActive() ? "true" : "false", AP_FALLBACK_SSID, apIpE,
+      FW_VERSION, partLabel, sc->repoE, (unsigned long)(millis() / 1000), (unsigned)ESP.getFreeHeap(),
+      wConn ? "true" : "false", sc->ssidE, sc->ipE, wConn ? (int)WiFi.RSSI() : 0,
+      wifi_->isApActive() ? "true" : "false", AP_FALLBACK_SSID, sc->apIpE,
       BT_DEVICE_NAME, bt_->isStarted() ? "true" : "false", bt_->stateText(),
       bt_->isConnected() ? "true" : "false", bt_->isStreaming() ? "true" : "false",
       bt_->isScanning() ? "true" : "false",
-      pNameE, pMac, sNameE, sMac,
+      sc->pNameE, sc->pMac, sc->sNameE, sc->sMac,
       bt_->autoReconnect() ? "true" : "false",
       (unsigned)bt_->underruns(), (unsigned)bt_->bytesDelivered(),
-      st.running ? "true" : "false", st.connected ? "true" : "false",
-      st.buffering ? "true" : "false", st.paused ? "true" : "false",
-      (unsigned)st.volume, st.codec[0] ? st.codec : "MP3", st.sampleRate, st.bitrateKbps, st.channels,
-      (unsigned)st.mp3BufBytes, (unsigned)st.mp3BufCap,
-      (unsigned)st.pcmBufBytes, (unsigned)st.pcmBufCap,
-      (unsigned)st.framesDecoded, (unsigned)st.reconnects,
-      urlE, effE, staE, stTxtE);
+      sc->st.running ? "true" : "false", sc->st.connected ? "true" : "false",
+      sc->st.buffering ? "true" : "false", sc->st.paused ? "true" : "false",
+      (unsigned)sc->st.volume, sc->st.codec[0] ? sc->st.codec : "MP3",
+      sc->st.sampleRate, sc->st.bitrateKbps, sc->st.channels,
+      (unsigned)sc->st.mp3BufBytes, (unsigned)sc->st.mp3BufCap,
+      (unsigned)sc->st.pcmBufBytes, (unsigned)sc->st.pcmBufCap,
+      (unsigned)sc->st.framesDecoded, (unsigned)sc->st.reconnects,
+      sc->urlE, sc->effE, sc->staE, sc->stTxtE);
 
   if (n < 0) n = 0;
-  if ((size_t)n >= sizeof(buf)) n = (int)sizeof(buf) - 1;
-  server_->send(200, "application/json", buf);
+  if ((size_t)n >= sizeof(sc->buf)) n = (int)sizeof(sc->buf) - 1;
+  server_->send(200, "application/json", sc->buf);
+  delete sc;
 }
 
 void WebUi::handleBtDevices() {
@@ -413,17 +423,22 @@ void WebUi::runOtaUrlTask() {
 
   strncpy(otaState_, "flashing", sizeof(otaState_) - 1);
   WiFiClient* stream = http.getStreamPtr();
-  static uint8_t buf[2048];
+  uint8_t* buf = new (std::nothrow) uint8_t[2048];
+  if (!buf) {
+    failOta("OOM allocating OTA chunk buffer");
+    return;
+  }
   uint32_t lastDataMs = millis();
 
   while (http.connected() || stream->available() > 0) {
     size_t avail = (size_t)stream->available();
     if (avail > 0) {
-      size_t toRead = avail > sizeof(buf) ? sizeof(buf) : avail;
+      size_t toRead = avail > 2048 ? 2048 : avail;
       int n = stream->readBytes(buf, toRead);
       if (n > 0) {
         size_t w = Update.write(buf, (size_t)n);
         if (w != (size_t)n) {
+          delete[] buf;
           char msg[96];
           snprintf(msg, sizeof(msg), "Flash write failed: %s", Update.errorString());
           failOta(msg);
@@ -438,12 +453,14 @@ void WebUi::runOtaUrlTask() {
     else {
       if (otaTotal_ > 0 && otaBytes_ >= otaTotal_) break;
       if (millis() - lastDataMs > 15000) {
+        delete[] buf;
         failOta("Download stalled (>15 s timeout)");
         return;
       }
       vTaskDelay(pdMS_TO_TICKS(5));
     }
   }
+  delete[] buf;
 
   if (otaBytes_ == 0 || (otaTotal_ > 0 && otaBytes_ != otaTotal_)) {
     char msg[96];
