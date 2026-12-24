@@ -58,3 +58,7 @@ Edit defaults in [src/config.h](src/config.h):
 - `AP_FALLBACK_SSID` — fallback setup AP (`ESPstreamer-Setup`)
 - `BT_DEVICE_NAME` — Bluetooth Classic device name (`ESPstreamer`)
 - `DEFAULT_STREAM_URL` — initial radio stream URL
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) for details.
